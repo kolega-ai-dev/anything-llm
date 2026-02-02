@@ -99,6 +99,10 @@ class MSSQLConnector {
   }
 
   getTableSchemaSql(table_name) {
+    // Validate table name to prevent SQL injection - only allow valid SQL identifiers
+    if (!table_name || !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(table_name)) {
+      throw new Error("Invalid table name provided");
+    }
     return `SELECT COLUMN_NAME,COLUMN_DEFAULT,IS_NULLABLE,DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='${table_name}'`;
   }
 }
