@@ -58,6 +58,10 @@ const {
   simpleSSOEnabled,
   simpleSSOLoginDisabled,
 } = require("../utils/middleware/simpleSSOEnabled");
+const {
+  authRateLimiter,
+  recoveryRateLimiter,
+} = require("../utils/middleware/rateLimiter");
 const { TemporaryAuthToken } = require("../models/temporaryAuthToken");
 const { SystemPromptVariables } = require("../models/systemPromptVariables");
 const { VALID_COMMANDS } = require("../utils/chats");
@@ -180,7 +184,7 @@ function systemEndpoints(app) {
     }
   );
 
-  app.post("/request-token", async (request, response) => {
+  app.post("/request-token", [authRateLimiter], async (request, response) => {
     try {
       const bcrypt = require("bcryptjs");
 
@@ -378,7 +382,7 @@ function systemEndpoints(app) {
 
   app.post(
     "/system/recover-account",
-    [isMultiUserSetup],
+    [recoveryRateLimiter, isMultiUserSetup],
     async (request, response) => {
       try {
         const { username, recoveryCodes } = reqBody(request);
@@ -403,7 +407,7 @@ function systemEndpoints(app) {
 
   app.post(
     "/system/reset-password",
-    [isMultiUserSetup],
+    [recoveryRateLimiter, isMultiUserSetup],
     async (request, response) => {
       try {
         const { token, newPassword, confirmPassword } = reqBody(request);
