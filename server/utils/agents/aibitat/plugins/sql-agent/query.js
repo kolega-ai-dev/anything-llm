@@ -5,6 +5,7 @@ module.exports.SqlAgentQuery = {
       getDBClient,
       listSQLConnections,
     } = require("./SQLConnectors/index.js");
+    const { isReadOnlyQuery } = require("./SQLConnectors/utils.js");
 
     return {
       name: "sql-query",
@@ -57,7 +58,7 @@ module.exports.SqlAgentQuery = {
             },
             additionalProperties: false,
           },
-          required: ["database_id", "table_name"],
+          required: ["database_id", "sql_query"],
           handler: async function ({ database_id = "", sql_query = "" }) {
             this.super.handlerProps.log(`Using the sql-query tool.`);
             try {
@@ -76,6 +77,14 @@ module.exports.SqlAgentQuery = {
                 `${this.caller}: Im going to run a query on the ${database_id} to get an answer.`
               );
               const db = getDBClient(databaseConfig.engine, databaseConfig);
+
+              if (!isReadOnlyQuery(sql_query)) {
+                this.super.handlerProps.log(
+                  `sql-query rejected non-SELECT query`,
+                  sql_query
+                );
+                return `Error: Only SELECT, SHOW, EXPLAIN, DESCRIBE, and WITH (CTE) queries are allowed. Queries cannot contain destructive operations like INSERT, UPDATE, DELETE, DROP, CREATE, ALTER, or TRUNCATE.`;
+              }
 
               this.super.introspect(`Running SQL: ${sql_query}`);
               const result = await db.runQuery(sql_query);

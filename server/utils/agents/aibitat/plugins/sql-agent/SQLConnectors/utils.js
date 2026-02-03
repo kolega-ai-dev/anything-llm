@@ -179,4 +179,69 @@ class ConnectionStringParser {
   }
 }
 
-module.exports = { ConnectionStringParser };
+/**
+ * Validates that a SQL query is read-only (SELECT, SHOW, EXPLAIN, DESCRIBE, etc.)
+ * and does not contain destructive operations (INSERT, UPDATE, DELETE, DROP, etc.)
+ * @param {string} query - The SQL query to validate
+ * @returns {boolean} - True if the query is read-only
+ */
+function isReadOnlyQuery(query = "") {
+  if (!query || typeof query !== "string") return false;
+
+  // Remove single-line comments (-- or #)
+  let normalizedQuery = query.replace(/--.*$/gm, "").replace(/#.*$/gm, "");
+
+  // Remove multi-line comments (/* */)
+  normalizedQuery = normalizedQuery.replace(/\/\*[\s\S]*?\*\//g, "");
+
+  // Normalize whitespace
+  normalizedQuery = normalizedQuery.trim().replace(/\s+/g, " ");
+
+  if (!normalizedQuery) return false;
+
+  // List of destructive SQL keywords that modify data or schema
+  const destructiveKeywords = [
+    "INSERT",
+    "UPDATE",
+    "DELETE",
+    "DROP",
+    "TRUNCATE",
+    "ALTER",
+    "CREATE",
+    "REPLACE",
+    "MERGE",
+    "UPSERT",
+    "GRANT",
+    "REVOKE",
+    "EXEC",
+    "EXECUTE",
+    "CALL",
+    "LOAD",
+    "COPY", // COPY can be used to write files in PostgreSQL
+    "INTO", // Often used with SELECT INTO (creates table)
+  ];
+
+  // Get first word of the query (case-insensitive)
+  const firstWord = normalizedQuery.split(/\s+/)[0].toUpperCase();
+
+  // Allow only specific read-only starting keywords
+  const allowedReadOnlyPrefixes = ["SELECT", "SHOW", "EXPLAIN", "DESCRIBE", "WITH"];
+  if (!allowedReadOnlyPrefixes.includes(firstWord)) {
+    return false;
+  }
+
+  // Check for destructive keywords anywhere in the query
+  // This catches things like "SELECT 1; DROP TABLE users;"
+  const upperQuery = normalizedQuery.toUpperCase();
+  for (const keyword of destructiveKeywords) {
+    // Use word boundaries to avoid false positives (e.g., "SELECT" containing "INTO")
+    const regex = new RegExp(`\\b${keyword}\\b`, "i");
+    if (regex.test(upperQuery)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+module.exports = { ConnectionStringParser, isReadOnlyQuery };
