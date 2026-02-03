@@ -99,6 +99,18 @@ class MSSQLConnector {
   }
 
   getTableSchemaSql(table_name) {
+    // Validate table_name to prevent SQL injection
+    // MSSQL identifiers: letters, numbers, @, #, _, $; can't be empty or exceed 128 chars
+    if (!table_name || typeof table_name !== "string") {
+      throw new Error("Invalid table name: must be a non-empty string");
+    }
+    if (table_name.length > 128) {
+      throw new Error("Invalid table name: exceeds maximum length");
+    }
+    // Allow only valid MSSQL identifier characters
+    if (!/^[a-zA-Z0-9_@#$]+$/.test(table_name)) {
+      throw new Error("Invalid table name: contains invalid characters");
+    }
     return `SELECT COLUMN_NAME,COLUMN_DEFAULT,IS_NULLABLE,DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='${table_name}'`;
   }
 }
