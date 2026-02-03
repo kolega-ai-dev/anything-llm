@@ -179,4 +179,49 @@ class ConnectionStringParser {
   }
 }
 
-module.exports = { ConnectionStringParser };
+/**
+ * Validates that a SQL query is read-only (SELECT statement only).
+ * Rejects any query containing data modification commands.
+ * @param {string} query - The SQL query to validate
+ * @returns {{valid: boolean, error?: string}} - Validation result
+ */
+function isReadOnlyQuery(query = "") {
+  if (!query || typeof query !== "string") {
+    return { valid: false, error: "Query must be a non-empty string" };
+  }
+
+  // Normalize: remove leading/trailing whitespace and comments
+  let normalized = query.trim();
+
+  // Remove single-line comments (-- comment)
+  normalized = normalized.replace(/--[^\n]*/g, " ");
+  // Remove multi-line comments (/* comment */)
+  normalized = normalized.replace(/\/\*[\s\S]*?\*\//g, " ");
+  // Normalize whitespace
+  normalized = normalized.replace(/\s+/g, " ").trim();
+
+  // Check for disallowed statement types (case-insensitive)
+  const disallowedPatterns = [
+    /^\s*(INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|TRUNCATE|EXEC|EXECUTE|MERGE|UPSERT|REPLACE|GRANT|REVOKE|LOAD|COPY|ATTACH|DETACH)\s/i,
+  ];
+
+  for (const pattern of disallowedPatterns) {
+    if (pattern.test(normalized)) {
+      const match = normalized.match(pattern);
+      return {
+        valid: false,
+        error: `Only SELECT statements are allowed. Found disallowed command: ${match[1].toUpperCase()}`,
+      };
+    }
+  }
+
+  // Must start with SELECT (allowing for leading parentheses for subqueries)
+  const selectPattern = /^\s*\(?\s*SELECT\s/i;
+  if (!selectPattern.test(normalized)) {
+    return { valid: false, error: "Query must be a SELECT statement" };
+  }
+
+  return { valid: true };
+}
+
+module.exports = { ConnectionStringParser, isReadOnlyQuery };

@@ -5,6 +5,7 @@ module.exports.SqlAgentQuery = {
       getDBClient,
       listSQLConnections,
     } = require("./SQLConnectors/index.js");
+    const { isReadOnlyQuery } = require("./SQLConnectors/utils.js");
 
     return {
       name: "sql-query",
@@ -76,6 +77,16 @@ module.exports.SqlAgentQuery = {
                 `${this.caller}: Im going to run a query on the ${database_id} to get an answer.`
               );
               const db = getDBClient(databaseConfig.engine, databaseConfig);
+
+              const validation = isReadOnlyQuery(sql_query);
+              if (!validation.valid) {
+                this.super.handlerProps.log(
+                  `sql-query validation failed`,
+                  validation.error
+                );
+                this.super.introspect(`Error: ${validation.error}`);
+                return validation.error;
+              }
 
               this.super.introspect(`Running SQL: ${sql_query}`);
               const result = await db.runQuery(sql_query);
