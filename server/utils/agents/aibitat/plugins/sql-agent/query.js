@@ -57,7 +57,7 @@ module.exports.SqlAgentQuery = {
             },
             additionalProperties: false,
           },
-          required: ["database_id", "table_name"],
+          required: ["database_id", "sql_query"],
           handler: async function ({ database_id = "", sql_query = "" }) {
             this.super.handlerProps.log(`Using the sql-query tool.`);
             try {
@@ -72,13 +72,60 @@ module.exports.SqlAgentQuery = {
                 return `No database connection for ${database_id} was found!`;
               }
 
+              // Validate that the query is a read-only SELECT statement
+              const normalizedQuery = sql_query.trim().toLowerCase();
+              const commentStrippedQuery = normalizedQuery
+                .replace(/\/\*[\s\S]*?\*\//g, " ") // Remove /* */ comments
+                .replace(/--.*$/gm, " ") // Remove -- comments
+                .trim();
+              const destructiveKeywords = [
+                "insert",
+                "update",
+                "delete",
+                "drop",
+                "truncate",
+                "alter",
+                "create",
+                "replace",
+                "merge",
+                "upsert",
+                "exec",
+                "execute",
+                "call",
+                "grant",
+                "revoke",
+              ];
+              const firstToken = commentStrippedQuery.split(/\s+/)[0];
+              if (firstToken !== "select") {
+                return `Error: Only SELECT queries are allowed. The provided query does not start with SELECT.`;
+              }
+              // Additional check for destructive keywords anywhere in the query
+              for (const keyword of destructiveKeywords) {
+                if (commentStrippedQuery.includes(keyword)) {
+                  return `Error: Destructive SQL keyword '${keyword}' detected. Only SELECT queries are allowed.`;
+                }
+              }
+
               this.super.introspect(
                 `${this.caller}: Im going to run a query on the ${database_id} to get an answer.`
               );
               const db = getDBClient(databaseConfig.engine, databaseConfig);
 
-              this.super.introspect(`Running SQL: ${sql_query}`);
-              const result = await db.runQuery(sql_query);
+              // Apply LIMIT to prevent excessive data retrieval (100 rows max)
+              let limitedQuery = sql_query.trim();
+              const hasLimitClause =
+                /\blimit\s+\d+\s*$/i.test(limitedQuery) ||
+                /\blimit\s+\d+\s+offset\s+\d+\s*$/i.test(limitedQuery) ||
+                /\btop\s+\d+\b/i.test(limitedQuery);
+              if (!hasLimitClause) {
+                limitedQuery = `${limitedQuery} LIMIT 100`;
+              }
+
+              this.super.introspect(`Running SQL: ${limitedQuery}`);
+              const result = await db.runQuery(limitedQuery);
+              if (result.rows && result.rows.length > 100) {
+                result.rows = result.rows.slice(0, 100);
+              }
               if (result.error) {
                 this.super.handlerProps.log(
                   `sql-query tool reported error`,
