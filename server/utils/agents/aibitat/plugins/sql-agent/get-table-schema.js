@@ -67,12 +67,18 @@ module.exports.SqlAgentGetTableSchema = {
               this.super.introspect(
                 `${this.caller}: Querying the table schema for ${table_name} in the ${databaseConfig.database_id} database.`
               );
-              this.super.introspect(
-                `Running SQL: ${db.getTableSchemaSql(table_name)}`
-              );
-              const result = await db.runQuery(
-                db.getTableSchemaSql(table_name)
-              );
+              const schemaQuery = db.getTableSchemaSql(table_name);
+              // Handle both parameterized queries (object with query/parameters) and string queries
+              const queryString =
+                typeof schemaQuery === "object"
+                  ? schemaQuery.query
+                  : schemaQuery;
+              const parameters =
+                typeof schemaQuery === "object"
+                  ? schemaQuery.parameters
+                  : undefined;
+              this.super.introspect(`Running SQL: ${queryString}`);
+              const result = await db.runQuery(queryString, parameters);
 
               if (result.error) {
                 this.super.handlerProps.log(

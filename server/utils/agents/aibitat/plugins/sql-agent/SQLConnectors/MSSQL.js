@@ -1,5 +1,5 @@
 const mssql = require("mssql");
-const { ConnectionStringParser } = require("./utils");
+const { ConnectionStringParser, validateSqlIdentifier } = require("./utils");
 
 class MSSQLConnector {
   #connected = false;
@@ -62,14 +62,20 @@ class MSSQLConnector {
   /**
    *
    * @param {string} queryString the SQL query to be run
+   * @param {object} parameters - Optional parameters for parameterized queries
    * @returns {Promise<import(".").QueryResult>}
    */
-  async runQuery(queryString = "") {
+  async runQuery(queryString = "", parameters = {}) {
     const result = { rows: [], count: 0, error: null };
     try {
       if (!this.#connected) await this.connect();
 
-      const query = await this._client.query(queryString);
+      const request = this._client.request();
+      // Add parameters if provided
+      for (const [key, value] of Object.entries(parameters)) {
+        request.input(key, value);
+      }
+      const query = await request.query(queryString);
       result.rows = query.recordset;
       result.count = query.rowsAffected.reduce((sum, a) => sum + a, 0);
     } catch (err) {
@@ -99,7 +105,13 @@ class MSSQLConnector {
   }
 
   getTableSchemaSql(table_name) {
-    return `SELECT COLUMN_NAME,COLUMN_DEFAULT,IS_NULLABLE,DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='${table_name}'`;
+    // Validate table_name to prevent SQL injection via LLM prompt manipulation
+    validateSqlIdentifier(table_name, "table_name");
+    return {
+      query:
+        "SELECT COLUMN_NAME, COLUMN_DEFAULT, IS_NULLABLE, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = @table_name",
+      parameters: { table_name },
+    };
   }
 }
 

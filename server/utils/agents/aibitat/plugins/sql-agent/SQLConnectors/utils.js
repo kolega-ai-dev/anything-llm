@@ -179,4 +179,34 @@ class ConnectionStringParser {
   }
 }
 
-module.exports = { ConnectionStringParser };
+/**
+ * Validates a SQL identifier to ensure it only contains safe characters.
+ * SQL identifiers should only contain alphanumeric characters, underscores, and dots (for schema.table).
+ * @param {string} identifier - The SQL identifier to validate
+ * @returns {boolean} - True if valid, false otherwise
+ */
+function isValidSqlIdentifier(identifier) {
+  if (!identifier || typeof identifier !== "string") return false;
+  // Allow alphanumeric, underscores, dots (for schema.table) and max length of 128 (SQL Server limit)
+  return /^[a-zA-Z0-9_.]{1,128}$/.test(identifier);
+}
+
+/**
+ * Validates a SQL identifier and throws an error if invalid.
+ * @param {string} identifier - The SQL identifier to validate
+ * @param {string} name - The name of the parameter for error messages
+ * @throws {Error} - Throws if identifier is invalid
+ */
+function validateSqlIdentifier(identifier, name = "identifier") {
+  if (!isValidSqlIdentifier(identifier)) {
+    throw new Error(
+      `Invalid ${name}: only alphanumeric characters, underscores, and dots are allowed`
+    );
+  }
+}
+
+module.exports = {
+  ConnectionStringParser,
+  isValidSqlIdentifier,
+  validateSqlIdentifier,
+};
