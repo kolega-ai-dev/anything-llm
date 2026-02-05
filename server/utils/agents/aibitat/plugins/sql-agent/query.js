@@ -1,3 +1,49 @@
+/**
+ * Validates that a SQL query is a read-only SELECT statement.
+ * Rejects any query containing destructive SQL commands.
+ * @param {string} query - The SQL query to validate
+ * @returns {boolean} - True if the query is a safe read-only SELECT
+ */
+function isReadOnlyQuery(query = "") {
+  if (!query || typeof query !== "string") return false;
+
+  // Normalize query: remove leading/trailing whitespace and comments
+  const normalizedQuery = query
+    .trim()
+    .replace(/\/\*[\s\S]*?\*\//g, " ") // Remove block comments
+    .replace(/--[^\n\r]*/g, " ") // Remove line comments
+    .replace(/#.*$/gm, " ") // Remove hash comments (MySQL)
+    .trim();
+
+  // Must start with SELECT
+  const selectPattern = /^SELECT\s/i;
+  if (!selectPattern.test(normalizedQuery)) {
+    return false;
+  }
+
+  // List of dangerous SQL keywords/patterns that indicate data modification
+  const dangerousPatterns = [
+    /\bINSERT\s+INTO\b/i,
+    /\bUPDATE\s+\w+\s+SET\b/i,
+    /\bDELETE\s+FROM\b/i,
+    /\bDROP\s+(TABLE|DATABASE|INDEX|VIEW|SCHEMA)\b/i,
+    /\bTRUNCATE\s+TABLE\b/i,
+    /\bALTER\s+(TABLE|DATABASE|INDEX)\b/i,
+    /\bCREATE\s+(TABLE|DATABASE|INDEX|VIEW|SCHEMA)\b/i,
+    /\bEXEC\s*\(/i,
+    /\bEXECUTE\s+\(/i,
+    /\bSP_EXECUTESQL\b/i,
+    /\bSP_EXECUTE\b/i,
+    /\bCOPY\s+\w+\s+FROM\b/i,
+    /\bLOAD\s+DATA\b/i,
+    /\bINTO\s+OUTFILE\b/i,
+    /\bINTO\s+DUMPFILE\b/i,
+    /;/g, // Multiple statements via semicolons
+  ];
+
+  return !dangerousPatterns.some((pattern) => pattern.test(normalizedQuery));
+}
+
 module.exports.SqlAgentQuery = {
   name: "sql-query",
   plugin: function () {
@@ -75,6 +121,19 @@ module.exports.SqlAgentQuery = {
               this.super.introspect(
                 `${this.caller}: Im going to run a query on the ${database_id} to get an answer.`
               );
+
+              // Validate that the query is read-only
+              if (!isReadOnlyQuery(sql_query)) {
+                this.super.handlerProps.log(
+                  `sql-query rejected non-SELECT query`,
+                  sql_query
+                );
+                this.super.introspect(
+                  `Error: Only SELECT queries are allowed for security reasons.`
+                );
+                return `Error: Only SELECT queries are allowed. The provided query appears to contain operations that could modify the database.`;
+              }
+
               const db = getDBClient(databaseConfig.engine, databaseConfig);
 
               this.super.introspect(`Running SQL: ${sql_query}`);
